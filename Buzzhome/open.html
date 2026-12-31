@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Open in Buzzhome</title>
+<style>
+  :root { --ground:#EEF1EC; --surface:#E3E8E1; --ink:#101814; --soft:#4A5750; --accent:#0E7C5A; --on:#fff; }
+  @media (prefers-color-scheme: dark) { :root { --ground:#0F1512; --surface:#17201B; --ink:#E9EFEA; --soft:#9DAAA1; --accent:#3FBF92; --on:#07120D; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--ground); color:var(--ink); font:16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 32rem; margin: 0 auto; padding: 3rem 1.25rem 4rem; }
+  .brand { color:var(--accent); font-weight:600; font-size:.9rem; }
+  h1 { font-size: 2.25rem; line-height:1.1; letter-spacing:-.03em; margin:1.25rem 0 .5rem; word-wrap:anywhere; }
+  p { margin:.5rem 0; color:var(--soft); }
+  .note { background:var(--surface); padding:.9rem 1rem; margin:1.5rem 0; color:var(--ink); }
+  .btn { display:block; text-align:center; padding:.95rem 1rem; margin-top:.5rem; font-weight:600; text-decoration:none; background:var(--surface); color:var(--ink); }
+  .btn.primary { background:var(--accent); color:var(--on); }
+  small { color:var(--soft); display:block; margin-top:2rem; }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">Buzzhome</div>
+  <h1 id="title">Open in Buzzhome</h1>
+  <p id="sub">Tap below to open this in the app.</p>
+  <div class="note" id="note" hidden></div>
+  <a class="btn primary" id="open" href="#">Open in Buzzhome</a>
+  <p>No app yet? Ask the sender for the app, then tap this link again.</p>
+  <small>The task is inside this link and is read in your browser only. Nothing is sent to a server.</small>
+</main>
+<script>
+(function () {
+  var PACKAGE = "com.buzzhome.app";
+
+  var m = /(?:^|&)p=([A-Za-z0-9_-]+)/.exec(location.hash.replace(/^#/, ""));
+  var payload = m && m[1];
+  var open = document.getElementById("open");
+
+  if (!payload) {
+    document.getElementById("title").textContent = "This link is incomplete";
+    document.getElementById("sub").textContent = "Ask them to send it again.";
+    open.hidden = true;
+    return;
+  }
+
+  var android = /Android/i.test(navigator.userAgent);
+  var appLink = "buzzhome://open?p=" + payload;
+  var intentLink = "intent://open?p=" + payload + "#Intent;scheme=buzzhome;package=" + PACKAGE +
+                   ";S.browser_fallback_url=" + encodeURIComponent(location.href.split("#")[0] + "#p=" + payload + "&noauto=1") + ";end";
+  open.href = android ? intentLink : appLink;
+  if (android && location.hash.indexOf("noauto") < 0) setTimeout(function () { location.href = intentLink; }, 400);
+
+  // Preview, built with textContent only so a crafted link can't inject markup.
+  function b64urlToBytes(s) {
+    s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "=";
+    var bin = atob(s), out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  if (typeof DecompressionStream === "function") {
+    new Response(new Blob([b64urlToBytes(payload)]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text()
+      .then(function (txt) {
+        var d = JSON.parse(txt), who = String(d.bn || "Someone").slice(0, 40), note = document.getElementById("note");
+        if (d.k === "T") {
+          document.getElementById("title").textContent = String(d.ti || "A task").slice(0, 200);
+          document.getElementById("sub").textContent = who + " sent you a task.";
+          if (d.at) { note.textContent = "Reminds " + new Date(d.at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }); note.hidden = false; }
+        } else if (d.k === "D") {
+          document.getElementById("title").textContent = who + " finished a task";
+          document.getElementById("sub").textContent = "Open it to mark it done on your side.";
+        } else if (d.k === "P") {
+          document.getElementById("title").textContent = who + " wants to pair with you";
+          document.getElementById("sub").textContent = "Once you both accept, you can give each other tasks.";
+        }
+      }).catch(function () { /* preview is optional */ });
+  }
+})();
+</script>
+</body>
+</html>
